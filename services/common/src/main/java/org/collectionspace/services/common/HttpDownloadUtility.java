@@ -27,6 +27,7 @@ import org.springframework.http.ContentDisposition;
 
 public class HttpDownloadUtility {
     private static final Logger logger = LoggerFactory.getLogger(HttpDownloadUtility.class);
+	private static final String CSPACE_ALLOW_LOCAL_BLOB_URI = "cspace.allow.local.blobUri";
 
     private static String getDestDir(String destDir) {
         if (!destDir.endsWith(File.separator)) {
@@ -96,20 +97,21 @@ public class HttpDownloadUtility {
 	 */
 	@VisibleForTesting
 	protected static InetAddress addressFor(URI uri) {
-        InetAddress address;
-        try {
-            address = InetAddress.getByName(uri.getHost());
-			if (address.isLinkLocalAddress()
+		InetAddress address;
+		try {
+			boolean allowLocalBlobUri = Boolean.getBoolean(CSPACE_ALLOW_LOCAL_BLOB_URI);
+			address = InetAddress.getByName(uri.getHost());
+			if (!allowLocalBlobUri && (address.isLinkLocalAddress()
 				|| address.isMulticastAddress()
 				|| address.isSiteLocalAddress()
 				|| address.isAnyLocalAddress()
-				|| address.isLoopbackAddress()) {
+				|| address.isLoopbackAddress())) {
 				throw new IllegalArgumentException("Invalid hostname");
 			}
-        } catch (UnknownHostException e) {
+		} catch (UnknownHostException e) {
 			logger.warn("Invalid host {} for download", uri, e);
-            throw new IllegalArgumentException(e);
-        }
+			throw new IllegalArgumentException(e);
+		}
 
 		return address;
 	}
