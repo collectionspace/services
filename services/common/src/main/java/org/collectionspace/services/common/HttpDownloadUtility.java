@@ -16,6 +16,7 @@ import javax.ws.rs.core.HttpHeaders;
 
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.http.Header;
+import org.apache.http.HttpStatus;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -69,19 +70,21 @@ public class HttpDownloadUtility {
 
 		File result = null;
 		try {
-        	String tmpdir = System.getProperty("java.io.tmpdir");
-        	if (!tmpdir.endsWith(File.separator)) {
-        		tmpdir = tmpdir + File.separator;
-        	}
+			String tmpdir = System.getProperty("java.io.tmpdir");
+			if (!tmpdir.endsWith(File.separator)) {
+				tmpdir = tmpdir + File.separator;
+			}
 
-        	String destDir = getDestDir(tmpdir + UUID.randomUUID() + File.separator);
-        	String filePath = downloadFile(uri, destDir);
-        	result = new File(filePath);
-    	} catch (Exception e) {
-    		logger.error("Could not download file use this URL: {}", url, e);
-    	}
+			String destDir = getDestDir(tmpdir + UUID.randomUUID() + File.separator);
+			String filePath = downloadFile(uri, destDir);
+			if (filePath != null) {
+				result = new File(filePath);
+			}
+		} catch (IOException e) {
+			logger.error("Could not download file using this URL: {}", url, e);
+		}
 
-    	return result;
+		return result;
 	}
 
 	/**
@@ -148,6 +151,7 @@ public class HttpDownloadUtility {
 	 *
 	 * @param uri The URI of the file to be downloaded
 	 * @param saveDir path of the directory to save the file
+	 * @return The path to the saved file or null if it could not be saved
 	 * @throws IOException if there's an error with the http request or with the file writing
 	 */
 	private static String downloadFile(URI uri, String saveDir) throws IOException {
@@ -162,6 +166,11 @@ public class HttpDownloadUtility {
 			HttpGet get = new HttpGet(uri);
 			Path savePath;
 			try (CloseableHttpResponse response = client.execute(get)) {
+				if (response.getStatusLine().getStatusCode() != HttpStatus.SC_OK) {
+					logger.warn("Failed to download file from url {}", uri);
+					return null;
+				}
+
 				String file = getFilename(uri, response);
 				savePath = Path.of(saveDir, file);
 				try (OutputStream outputStream = Files.newOutputStream(savePath);
