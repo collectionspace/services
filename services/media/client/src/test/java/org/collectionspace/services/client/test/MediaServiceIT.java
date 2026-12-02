@@ -194,50 +194,24 @@ public class MediaServiceIT extends AbstractPoxServiceTestImpl<AbstractCommonLis
 		}
 	}
 
-    @Test(dataProvider = "testName",
-    		dependsOnMethods = {"CRUDTests"})
-    public void createWithBlobUri(String testName) throws Exception {
-        createBlob(testName, true /*with URI*/);
-    }
-
-    @Test(dataProvider = "testName",
-    		dependsOnMethods = {"createWithBlobUri"})
+    @Test(dataProvider = "testName", dependsOnMethods = {"CRUDTests"})
     public void createMediaAndBlobWithUri(String testName) throws Exception {
+		setupCreate();
 		MediaClient client = new MediaClient();
 		PoxPayloadOut multipart = createMediaInstance(createIdentifier());
-		Response mediaRes = client.createMediaAndBlobWithUri(multipart, StaticImage.DECK.getUrl(), true); // purge the original
-		String mediaCsid = null;
-		try {
+		try (Response mediaRes = client.createMediaAndBlobWithUri(multipart, StaticImage.DECK.getUrl(), true)) {
 			assertStatusCode(mediaRes, testName);
-			mediaCsid = extractId(mediaRes);
-//			allResourceIdsCreated.add(mediaCsid); // Re-enable this and also add code to delete the associated blob
-		} finally {
-			if (mediaRes != null) {
-				mediaRes.close();
+			if (isMediaCleanup()) {
+				allResourceIdsCreated.add(extractId(mediaRes));
 			}
 		}
     }
 
 
-    @Test(dataProvider = "testName",
-    		dependsOnMethods = {"createWithBlobUri"})
+    @Test(dataProvider = "testName", dependsOnMethods = {"CRUDTests"})
     public void createWithBlobPost(String testName) throws Exception {
         createBlob(testName, false /*with POST*/);
     }
-
-//    @Test(dataProvider = "testName", dataProviderClass = AbstractServiceTestImpl.class, dependsOnMethods = {"update"})
-//    public void updateWithBlob(String testName) throws Exception {
-//        logger.debug(testBanner(testName, CLASS_NAME));
-//        setupCreate();
-//        MediaClient client = new MediaClient();
-//        PoxPayloadOut multipart = createMediaInstance(createIdentifier());
-//        Response res = client.create(multipart);
-//        assertStatusCode(res, testName);
-//        String csid = extractId(res);
-//
-//
-//        allResourceIdsCreated.add(extractId(res)); // Store the IDs from every resource created by tests so they can be deleted after tests have been run.
-//    }
 
     // ---------------------------------------------------------------
     // Utility tests : tests of code used in tests above

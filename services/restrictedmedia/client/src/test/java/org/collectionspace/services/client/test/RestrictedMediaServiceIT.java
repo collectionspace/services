@@ -190,32 +190,23 @@ public class RestrictedMediaServiceIT extends AbstractPoxServiceTestImpl<Abstrac
     }
 
     @Test(dataProvider = "testName", dependsOnMethods = {"CRUDTests"})
-    public void createWithBlobUri(String testName) throws Exception {
-        createBlob(testName, true /*with URI*/);
-    }
-
-    @Test(dataProvider = "testName", dependsOnMethods = {"createWithBlobUri"})
     public void createMediaAndBlobWithUri(String testName) throws Exception {
+        setupCreate();
         RestrictedMediaClient client = new RestrictedMediaClient();
         PoxPayloadOut multipart = createMediaInstance(createIdentifier());
 
         // purge the original
-        Response mediaRes = client.createMediaAndBlobWithUri(multipart, StaticImage.DECK.getUrl(), true);
-        String mediaCsid = null;
-        try {
+        try (Response mediaRes = client.createMediaAndBlobWithUri(multipart, StaticImage.DECK.getUrl(), true)) {
             assertStatusCode(mediaRes, testName);
-            mediaCsid = extractId(mediaRes);
+            String mediaCsid = extractId(mediaRes);
             if (isMediaCleanup()) {
                 allResourceIdsCreated.add(mediaCsid);
             }
-        } finally {
-            if (mediaRes != null) {
-                mediaRes.close();
-            }
         }
+
     }
 
-    @Test(dataProvider = "testName", dependsOnMethods = {"createWithBlobUri"})
+    @Test(dataProvider = "testName", dependsOnMethods = {"CRUDTests"})
     public void createWithBlobPost(String testName) throws Exception {
         createBlob(testName, false /*with POST*/);
     }
