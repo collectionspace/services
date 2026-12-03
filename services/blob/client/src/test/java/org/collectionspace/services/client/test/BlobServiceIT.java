@@ -25,7 +25,10 @@ package org.collectionspace.services.client.test;
 import java.io.File;
 import java.math.BigDecimal;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
@@ -56,9 +59,9 @@ public class BlobServiceIT extends AbstractPoxServiceTestImpl<AbstractCommonList
 
     private final Logger logger = LoggerFactory.getLogger(BlobServiceIT.class);
 
-    private final static String KNOWN_IMAGE_FILENAME = "01-03-09_1546.jpg";
-    private final static int WIDTH_DIMENSION_INDEX = 0;
-    private final static int HEIGHT_DIMENSION_INDEX = 1;
+    private static final String KNOWN_IMAGE_FILENAME = "01-03-09_1546.jpg";
+    private static final int WIDTH_DIMENSION_INDEX = 0;
+    private static final int HEIGHT_DIMENSION_INDEX = 1;
 
     private static final String KNOWN_IMAGE_SIZE = "56261";
     private static final BigDecimal KNOWN_IMAGE_WIDTH = new BigDecimal("640.0");
@@ -111,52 +114,106 @@ public class BlobServiceIT extends AbstractPoxServiceTestImpl<AbstractCommonList
     }
 
     /**
-     * Looks in the .../src/test/resources/blobs directory for files from which to create Blob
-     * instances.
-     *
+     * Create a blob given a URI
      * @param testName the test name
-     * @param fromUri - if 'true' then send the service a URI from which to create the blob.
-     * @param fromUri - if 'false' then send the service a multipart/form-data POST from which to create the blob.
-     * @throws Exception the exception
+     * @param uri the uri
      */
-    protected void createBlob(String testName, boolean fromUri, String uri) throws Exception {
+    protected void createBlobWithUri(String testName, String uri) throws Exception {
         setupCreate();
         BlobClient client = new BlobClient();
 
+        try (Response res = client.createBlobFromURI(uri)) {
+            assertStatusCode(res, testName);
+            if (isBlobCleanup()) {
+                allResourceIdsCreated.add(extractId(res));
+            }
+        }
+    }
+
+    private Response createBlob(BlobClient client, File file) {
+        String mimeType = getMimeType(file);
+        MultipartFormDataOutput form = new MultipartFormDataOutput();
+        form.addFormData("file", file, MediaType.valueOf(mimeType));
+        return client.createBlobFromFormData(form);
+    }
+
+    /*
+     * For a known image file, make sure we're getting back the correct metadata about it.
+     */
+    @Test(dataProvider = "testName", dependsOnMethods = {"createBlobWithPost"})
+    public void testImageDimensions(String testName) throws Exception {
+        setupCreate();
+
+        String currentDir = this.getResourceDir();
+        String blobsDirPath = currentDir + File.separator + BLOBS_DIR + File.separator + KNOWN_IMAGE_FILENAME;
+        File file = new File(blobsDirPath);
+
+        // Create the blob
+        String blobCsid;
+        BlobClient client = new BlobClient();
+        try (Response res = createBlob(client, file)) {
+            assertStatusCode(res, testName);
+            blobCsid = extractId(res);
+            if (isBlobCleanup()) {
+                allResourceIdsCreated.add(blobCsid);
+            }
+        }
+
+        //
+        // Read the blob back to get the new dimension data
+        //
+        setupRead();
+        BlobsCommon blobsCommon;
+        try (Response readResponse = client.read(blobCsid)) {
+            assertStatusCode(readResponse, testName);
+            blobsCommon = extractCommonPartValue(readResponse);
+        }
+        Assert.assertNotNull(blobsCommon);
+
+        Assert.assertEquals(blobsCommon.getLength(), KNOWN_IMAGE_SIZE,
+                            "The known image blob was not the expected size of " + KNOWN_IMAGE_SIZE);
+
+        MeasuredPartGroup measuredImagePart = blobsCommon.getMeasuredPartGroupList().getMeasuredPartGroup().get(0);
+        Assert.assertEquals(measuredImagePart.getMeasuredPart(), BlobClient.IMAGE_MEASURED_PART_LABEL,
+                            "First measured part of the image blob was not the image itself.");
+
+        List<DimensionSubGroup> dimensionSubGroupList = measuredImagePart.getDimensionSubGroupList().getDimensionSubGroup();
+        DimensionSubGroup widthDimension = dimensionSubGroupList.get(WIDTH_DIMENSION_INDEX);
+        Assert.assertEquals(widthDimension.getDimension(), BlobClient.IMAGE_WIDTH_LABEL,
+                            "First dimension item of the image blob was not the width.");
+        Assert.assertTrue(widthDimension.getValue().compareTo(KNOWN_IMAGE_WIDTH) == 0);
+
+        DimensionSubGroup heightDimension = dimensionSubGroupList.get(HEIGHT_DIMENSION_INDEX);
+        Assert.assertEquals(heightDimension.getDimension(), BlobClient.IMAGE_HEIGHT_LABEL,
+                            "Second dimension item of the image blob was not the height.");
+        Assert.assertTrue(heightDimension.getValue().compareTo(KNOWN_IMAGE_HEIGHT) == 0);
+    }
+
+    @Test(dataProvider = "testName", dataProviderClass = AbstractServiceTestImpl.class,
+          dependsOnMethods = {"CRUDTests"})
+    public void createBlobWithURL(String testName) throws Exception {
+        createBlobWithUri(testName, StaticImage.BIRD.getUrl());
+        createBlobWithUri(testName, StaticImage.DECK.getUrl());
+    }
+
+    @Test(dataProvider = "testName", dataProviderClass = AbstractServiceTestImpl.class,
+          dependsOnMethods = {"CRUDTests"})
+    public void createBlobWithPost(String testName) throws Exception {
+        setupCreate();
+        BlobClient client = new BlobClient();
+
+        // iterate over our test files in ../src/test/resources/blobs and create each
         String currentDir = this.getResourceDir();
         String blobsDirPath = currentDir + File.separator + BLOBS_DIR;
         File blobsDir = new File(blobsDirPath);
-        if (blobsDir != null && blobsDir.exists()) {
+        if (blobsDir.exists()) {
             File[] children = blobsDir.listFiles();
             if (children != null && children.length > 0) {
                 for (File child : children) {
-                    if (isBlobbable(child)) {
-                        Response res = null;
-                        String mimeType = this.getMimeType(child);
-                        logger.debug("Processing file URI: {}", child.getAbsolutePath());
-                        logger.debug("MIME type is: {}", mimeType);
-                        if (fromUri) {
-                            if (uri != null) {
-                                res = client.createBlobFromURI(uri);
-                                // break;
-                            } else {
-                                URL childUrl = child.toURI().toURL();
-                                res = client.createBlobFromURI(childUrl.toString());
-                            }
-                        } else {
-                            MultipartFormDataOutput form = new MultipartFormDataOutput();
-                            OutputPart outputPart = form.addFormData("file", child, MediaType.valueOf(mimeType));
-                            res = client.createBlobFromFormData(form);
-                        }
-                        try {
-                            assertStatusCode(res, testName);
-                            if (isBlobCleanup()) {
-                                allResourceIdsCreated.add(extractId(res));
-                            }
-                        } finally {
-                            if (res != null) {
-                                res.close();
-                            }
+                    try (Response response = createBlob(client, child)) {
+                        assertStatusCode(response, testName);
+                        if (isBlobCleanup()) {
+                            allResourceIdsCreated.add(extractId(response));
                         }
                     }
                 }
@@ -166,92 +223,6 @@ public class BlobServiceIT extends AbstractPoxServiceTestImpl<AbstractCommonList
         } else {
             logger.debug("Directory: {} is missing or cannot be read.", blobsDirPath);
         }
-    }
-
-    /*
-     * For a known image file, make sure we're getting back the correct metadata about it.
-     */
-    @Test(dataProvider = "testName", dependsOnMethods = {"createBlobWithURI"})
-    public void testImageDimensions(String testName) throws Exception {
-        setupCreate();
-
-        String currentDir = this.getResourceDir();
-        String blobsDirPath = currentDir
-        		+ File.separator + BLOBS_DIR + File.separator + KNOWN_IMAGE_FILENAME;
-        File file = new File(blobsDirPath);
-        URL fileUrl = file.toURI().toURL();
-        String uri = fileUrl.toString();
-        //
-        // Create the blob
-        //
-        BlobClient client = new BlobClient();
-        Response res = null;
-        res = client.createBlobFromURI(uri);
-        String blobCsid = null;
-        try {
-            assertStatusCode(res, testName);
-            blobCsid = extractId(res);
-            if (isBlobCleanup()) {
-                allResourceIdsCreated.add(blobCsid);
-            }
-        } finally {
-            if (res != null) {
-                res.close();
-            }
-		}
-        //
-		// Read the blob back to get the new dimension data
-		//
-        setupRead();
-        Response readResponse = client.read(blobCsid);
-        BlobsCommon blobsCommon = null;
-        try {
-        	assertStatusCode(readResponse, testName);
-            blobsCommon = this.extractCommonPartValue(readResponse);
-            Assert.assertNotNull(blobsCommon);
-        } finally {
-        	if (readResponse != null) {
-        		readResponse.close();
-            }
-        }
-
-        Assert.assertEquals(blobsCommon.getLength(), KNOWN_IMAGE_SIZE, "The known image blob was not the expected size of " + KNOWN_IMAGE_SIZE);
-
-        MeasuredPartGroup measuredImagePart = blobsCommon.getMeasuredPartGroupList().getMeasuredPartGroup().get(0);
-        Assert.assertEquals(measuredImagePart.getMeasuredPart(), BlobClient.IMAGE_MEASURED_PART_LABEL, "First measured part of the image blob was not the image itself.");
-
-        List<DimensionSubGroup> dimensionSubGroupList = measuredImagePart.getDimensionSubGroupList().getDimensionSubGroup();
-        DimensionSubGroup widthDimension = dimensionSubGroupList.get(WIDTH_DIMENSION_INDEX);
-        Assert.assertEquals(widthDimension.getDimension(), BlobClient.IMAGE_WIDTH_LABEL, "First dimension item of the image blob was not the width.");
-        Assert.assertTrue(widthDimension.getValue().compareTo(KNOWN_IMAGE_WIDTH) == 0);
-
-        DimensionSubGroup heightDimension = dimensionSubGroupList.get(HEIGHT_DIMENSION_INDEX);
-        Assert.assertEquals(heightDimension.getDimension(), BlobClient.IMAGE_HEIGHT_LABEL, "Second dimension item of the image blob was not the height.");
-        Assert.assertTrue(heightDimension.getValue().compareTo(KNOWN_IMAGE_HEIGHT) == 0);
-    }
-
-    @Test(dataProvider = "testName", dataProviderClass = AbstractServiceTestImpl.class,
-    		dependsOnMethods = {"CRUDTests"})
-    public void createBlobWithURI(String testName) throws Exception {
-    	createBlob(testName, true /*with URI*/, null);
-    }
-
-    @Test(dataProvider = "testName", dataProviderClass = AbstractServiceTestImpl.class,
-    		dependsOnMethods = {"CRUDTests"})
-    public void createBlobWithURL1(String testName) throws Exception {
-    	createBlob(testName, true /*with URI*/, StaticImage.BIRD.getUrl());
-    }
-
-    @Test(dataProvider = "testName", dataProviderClass = AbstractServiceTestImpl.class,
-    		dependsOnMethods = {"CRUDTests"})
-    public void createBlobWithURL2(String testName) throws Exception {
-    	createBlob(testName, true /*with URI*/, StaticImage.DECK.getUrl());
-    }
-
-    @Test(dataProvider = "testName", dataProviderClass = AbstractServiceTestImpl.class,
-    		dependsOnMethods = {"createBlobWithURI"})
-    public void createBlobWithPost(String testName) throws Exception {
-    	createBlob(testName, false /*with POST*/, null);
     }
 
     // ---------------------------------------------------------------
