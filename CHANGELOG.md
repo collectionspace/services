@@ -3,6 +3,7 @@
 ## 9.1.0
 
 * Add stable URL for the public browser script (/cspace-ui/cspacePublicBrowser.js) for external embedders
+* Add collectionobjects_common:objectProductionNote and collectionobjects_common:styles to the default ElasticSearch mapping
 
 ## 9.0.1
 
