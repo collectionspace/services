@@ -44,6 +44,7 @@
 							"collectionobjects_common:objectNameList",
 							"collectionobjects_common:objectNumber",
 							"collectionobjects_common:objectProductionDateGroupList",
+							"collectionobjects_common:objectProductionNote",
 							"collectionobjects_common:objectProductionOrganizationGroupList",
 							"collectionobjects_common:objectProductionPersonGroupList",
 							"collectionobjects_common:objectProductionPeopleGroupList",
@@ -57,6 +58,7 @@
 							"collectionobjects_common:rightsGroupList.rightStatement",
 							"collectionobjects_common:rightsGroupList.standardizedRightStatement",
 							"collectionobjects_common:rightsInGroupList.rightReproductionStatement",
+							"collectionobjects_common:styles",
 							"collectionobjects_common:techniqueGroupList",
 							"collectionobjects_common:titleGroupList",
 							"collectionobjects_common:viewersContributionNote",
@@ -209,6 +211,10 @@
 								}
 							}
 						},
+						"collectionobjects_common:objectProductionNote": {
+							"type": "text",
+							"copy_to": "all_field"
+						},
 						"collectionobjects_common:objectProductionOrganizationGroupList": {
 							"type": "object",
 							"properties": {
@@ -330,6 +336,10 @@
 									"copy_to": "all_field"
 								}
 							}
+						},
+						"collectionobjects_common:styles": {
+							"type": "text",
+							"copy_to": "all_field"
 						},
 						"collectionobjects_common:objectHistoryNote": {
 							"type": "text",
