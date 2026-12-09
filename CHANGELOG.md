@@ -3,6 +3,8 @@
 ## 9.1.0
 
 * Add stable URL for the public browser script (/cspace-ui/cspacePublicBrowser.js) for external embedders
+* Add metrics endpoint (/metrics) which can be enabled with `cspace.metrics.enabled=true`
+* Update external blob media handling
 
 ## 9.0.1
 
